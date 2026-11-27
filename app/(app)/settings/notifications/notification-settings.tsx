@@ -31,7 +31,8 @@ import {
 } from "./actions";
 
 type EventOpt = { value: string; label: string; hint: string };
-type Hook = { id: string; name: string; events: string[]; isActive: boolean };
+type Hook = { id: string; name: string; events: string[]; isActive: boolean; teamRoleIds: string[] };
+type Team = { value: string; label: string };
 
 function useRun() {
   const [pending, start] = useTransition();
@@ -121,11 +122,12 @@ function EventPicker({ events, chosen, onChange }: { events: EventOpt[]; chosen:
   );
 }
 
-function HookDialog({ open, onOpenChange, hook, events }: { open: boolean; onOpenChange: (o: boolean) => void; hook?: Hook; events: EventOpt[] }) {
+function HookDialog({ open, onOpenChange, hook, events, teams }: { open: boolean; onOpenChange: (o: boolean) => void; hook?: Hook; events: EventOpt[]; teams: Team[] }) {
   const { pending, run } = useRun();
   const [name, setName] = useState(hook?.name ?? "");
   const [url, setUrl] = useState("");
   const [chosen, setChosen] = useState<string[]>(hook?.events ?? events.map((e) => e.value));
+  const [depts, setDepts] = useState<string[]>(hook?.teamRoleIds ?? []);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -142,7 +144,7 @@ function HookDialog({ open, onOpenChange, hook, events }: { open: boolean; onOpe
           onSubmit={(e) => {
             e.preventDefault();
             run(
-              () => (hook ? updateWebhook(hook.id, { name, events: chosen, url: url || undefined }) : addWebhook({ name, url, events: chosen })),
+              () => (hook ? updateWebhook(hook.id, { name, events: chosen, url: url || undefined, teamRoleIds: depts }) : addWebhook({ name, url, events: chosen, teamRoleIds: depts })),
               (r) => r.ok && onOpenChange(false),
             );
           }}
@@ -168,6 +170,20 @@ function HookDialog({ open, onOpenChange, hook, events }: { open: boolean; onOpe
             <Label>Post when</Label>
             <EventPicker events={events} chosen={chosen} onChange={setChosen} />
           </div>
+          <div className="grid gap-1.5">
+            <Label>Departments</Label>
+            <p className="text-xs text-muted-foreground">
+              Leave all unticked for everything. Tick departments to only post tickets, leads and client replies from those team roles (events without a department, like new projects, are skipped).
+            </p>
+            <div className="grid gap-2 sm:grid-cols-2">
+              {teams.map((t) => (
+                <label key={t.value} className="flex items-center gap-2 text-sm">
+                  <Checkbox checked={depts.includes(t.value)} onCheckedChange={(c) => setDepts((s) => (c ? [...s, t.value] : s.filter((x) => x !== t.value)))} />
+                  {t.label}
+                </label>
+              ))}
+            </div>
+          </div>
         </form>
         <DialogFooter>
           <Button variant="ghost" onClick={() => onOpenChange(false)}>
@@ -182,7 +198,7 @@ function HookDialog({ open, onOpenChange, hook, events }: { open: boolean; onOpe
   );
 }
 
-export function DiscordCard({ hooks, events }: { hooks: Hook[]; events: EventOpt[] }) {
+export function DiscordCard({ hooks, events, teams }: { hooks: Hook[]; events: EventOpt[]; teams: Team[] }) {
   const { pending, run } = useRun();
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<Hook | null>(null);
@@ -209,7 +225,10 @@ export function DiscordCard({ hooks, events }: { hooks: Hook[]; events: EventOpt
                 {h.name}
                 {!h.isActive && <Badge variant="outline">Paused</Badge>}
               </p>
-              <p className="text-xs text-muted-foreground">{h.events.map(label).join(" · ")}</p>
+              <p className="text-xs text-muted-foreground">
+                {h.teamRoleIds.length ? `${h.teamRoleIds.map((id) => teams.find((t) => t.value === id)?.label ?? "removed role").join(", ")} only · ` : "All departments · "}
+                {h.events.map(label).join(" · ")}
+              </p>
             </div>
             <Button size="sm" variant="outline" disabled={pending} onClick={() => run(() => testWebhook(h.id))}>
               Test
@@ -233,8 +252,8 @@ export function DiscordCard({ hooks, events }: { hooks: Hook[]; events: EventOpt
         ))}
       </CardContent>
 
-      {adding && <HookDialog open onOpenChange={setAdding} events={events} />}
-      {editing && <HookDialog key={editing.id} open hook={editing} onOpenChange={(o) => !o && setEditing(null)} events={events} />}
+      {adding && <HookDialog open onOpenChange={setAdding} events={events} teams={teams} />}
+      {editing && <HookDialog key={editing.id} open hook={editing} onOpenChange={(o) => !o && setEditing(null)} events={events} teams={teams} />}
 
       <AlertDialog open={Boolean(removing)} onOpenChange={(o: boolean) => !o && setRemoving(null)}>
         <AlertDialogContent>

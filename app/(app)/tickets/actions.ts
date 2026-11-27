@@ -209,8 +209,16 @@ export async function updateTicket(ticketId: string, patch: TicketPatch): Promis
   if (newStatusCategory) await markFirstResponse(t, ctx.user.id);
   await logTicket(ctx, t, "update", { before, after });
   const ticketNote = { orgId: ctx.orgId, url: `/tickets/${t.key}`, ticketId: t.id, exceptUserId: ctx.user.id };
+  // Department channels in Discord follow the ticket's team role (after this change)
+  const dept = { teamRoleId: set.teamRoleId !== undefined ? set.teamRoleId : t.teamRoleId };
   if (newAssigneeUserId) {
     await notify(db, { ...ticketNote, userIds: [newAssigneeUserId], eventKey: "ticket.assigned", title: `${who(ctx)} assigned you ${t.key}`, body: t.title });
+  }
+  if (set.assigneeMembershipId) {
+    announce(ctx.orgId, "ticket.assigned", { title: `${t.key} assigned to ${String(after.assignee ?? "someone")}`, body: t.title, url: `/tickets/${t.key}` }, dept);
+  }
+  if (newStatusCategory && after.status) {
+    announce(ctx.orgId, "ticket.status", { title: `${t.key} → ${String(after.status)}`, body: `${t.title} · by ${who(ctx)}`, url: `/tickets/${t.key}` }, dept);
   }
   if (newStatusCategory && after.status) {
     await notify(db, { ...ticketNote, userIds: [t.reporterUserId], eventKey: "ticket.status", title: `${t.key} is now ${after.status}`, body: t.title });
@@ -451,7 +459,7 @@ export async function createTicket(_prev: FormState, formData: FormData): Promis
   });
 
   await logTicket(ctx, created, "create", { after: { title, type: type.name } });
-  announce(ctx.orgId, "ticket.created", { title: `${created.key}: ${title}`, body: `${type.name} · created by ${who(ctx)}`, url: `/tickets/${created.key}` });
+  announce(ctx.orgId, "ticket.created", { title: `${created.key}: ${title}`, body: `${type.name} · created by ${who(ctx)}`, url: `/tickets/${created.key}` }, { teamRoleId });
   refresh(created.key, projectId);
   redirect(`/tickets/${created.key}`);
 }

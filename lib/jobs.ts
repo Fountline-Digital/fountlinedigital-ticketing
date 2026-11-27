@@ -118,7 +118,7 @@ async function responseTargets(org: Org): Promise<Counts> {
       if (!(await markOnce(org.id, "response_breached", t.id, due.toISOString()))) continue;
       const title = `${t.key} missed its response target`;
       await notify(db, { orgId: org.id, userIds: [assignee, ...(await leadsOf(t.teamRoleId)), ...(await managers(org.id))], eventKey: "ticket.response_due", title, body: t.title, url, ticketId: t.id });
-      announce(org.id, "ticket.response_breached", { title, body: t.title, url });
+      announce(org.id, "ticket.response_breached", { title, body: t.title, url }, { teamRoleId: t.teamRoleId });
       breached++;
     }
   }
@@ -143,6 +143,7 @@ async function escalateOverdue(org: Org): Promise<Counts> {
       url: `/tickets/${t.key}`,
       ticketId: t.id,
     });
+    announce(org.id, "ticket.overdue", { title: `${t.key} is ${days} day${days === 1 ? "" : "s"} overdue`, body: t.title, url: `/tickets/${t.key}` }, { teamRoleId: t.teamRoleId });
     escalated++;
   }
   return { escalated };

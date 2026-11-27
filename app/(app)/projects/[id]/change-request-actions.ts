@@ -130,13 +130,13 @@ export async function sendCRToClient(crId: string): Promise<Result> {
 
 async function tellDecision(
   ctx: { orgId: string; user: { id: string } },
-  cr: { requestedByUserId: string | null; projectId: string },
+  cr: { requestedByUserId: string | null; projectId: string; teamRoleId?: string | null },
   title: string,
   body: string,
 ) {
   const msg = { title, body, url: `/projects/${cr.projectId}` };
   await notify(db, { orgId: ctx.orgId, userIds: [cr.requestedByUserId], exceptUserId: ctx.user.id, eventKey: "change_request.decided", ...msg });
-  announce(ctx.orgId, "change_request.decided", msg);
+  announce(ctx.orgId, "change_request.decided", msg, { teamRoleId: cr.teamRoleId ?? null });
 }
 
 export async function decideCR(crId: string, approve: boolean, comment: string): Promise<Result> {

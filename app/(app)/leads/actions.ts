@@ -169,7 +169,7 @@ export async function convertLead(ticketId: string, input: ConvertInput): Promis
     .set({ clientId: client.id, ...(won ? { leadStageId: won.id } : {}), ...(done ? { statusId: done.id } : {}), resolvedAt: new Date(), closedAt: new Date() })
     .where(eq(tickets.id, t.id));
   await audit({ orgId: ctx.orgId, actorUserId: ctx.user.id, actorRole: ctx.role, action: "lead.convert", entityType: "ticket", entityId: t.id, entityKey: t.key, metadata: { client: client.key, projectId } });
-  announce(ctx.orgId, "lead.won", { title: `Lead won: ${client.name}`, body: `${t.key} became ${client.key}.${projectNote}`, url: projectId ? `/projects/${projectId}` : `/clients/${client.id}` });
+  announce(ctx.orgId, "lead.won", { title: `Lead won: ${client.name}`, body: `${t.key} became ${client.key}.${projectNote}`, url: projectId ? `/projects/${projectId}` : `/clients/${client.id}` }, { teamRoleId: t.teamRoleId });
 
   revalidatePath("/leads");
   revalidatePath("/clients");

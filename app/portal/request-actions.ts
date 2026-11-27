@@ -145,7 +145,7 @@ export async function submitRequest(
     await audit({ orgId: ctx.orgId, actorUserId: ctx.user.id, actorRole: "client", action: "ticket.create", entityType: "ticket", entityId: t.id, entityKey: t.key, metadata: { fromPortal: true, form: form.name, priority: priority.name } });
     const msg = { title: `${who} submitted ${t.key}: ${title}`, body: `${form.name} · ${priority.name}`, url: `/tickets/${t.key}` };
     await notify(db, { orgId: ctx.orgId, userIds: await teamUserIds(ctx.orgId, assignee), eventKey: "client.activity", ticketId: t.id, ...msg });
-    announce(ctx.orgId, "ticket.created", msg);
+    announce(ctx.orgId, "ticket.created", msg, { teamRoleId: support?.id ?? null });
     revalidatePath("/portal/tickets");
     return { ok: `Thanks! We've got it (${t.key}).`, ticket: { id: t.id, key: t.key }, href: `/portal/tickets/${t.key}` };
   } catch (err) {

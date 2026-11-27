@@ -1,6 +1,6 @@
 import { and, asc, count, eq, gte } from "drizzle-orm";
 import { db } from "@/db";
-import { discordWebhooks, notificationTemplates, notifications, organizations } from "@/db/schema";
+import { discordWebhooks, notificationTemplates, notifications, organizations, teamRoles } from "@/db/schema";
 import { PageHeader } from "@/components/page-header";
 import { CLIENT_EVENTS, DISCORD_EVENTS, PERSONAL_EVENTS } from "@/lib/notification-events";
 import { requirePermission } from "@/lib/session";
@@ -12,6 +12,7 @@ export default async function NotificationSettingsPage() {
   const [org] = await db.select().from(organizations).where(eq(organizations.id, ctx.orgId));
   const hooks = await db.select().from(discordWebhooks).where(eq(discordWebhooks.orgId, ctx.orgId)).orderBy(asc(discordWebhooks.createdAt));
 
+  const teams = await db.select().from(teamRoles).where(and(eq(teamRoles.orgId, ctx.orgId), eq(teamRoles.isActive, true))).orderBy(asc(teamRoles.sortOrder));
   const templates = await db.select().from(notificationTemplates).where(eq(notificationTemplates.orgId, ctx.orgId));
   const since = new Date(Date.now() - 7 * 86400_000);
   const stats = await db
@@ -40,7 +41,8 @@ export default async function NotificationSettingsPage() {
       />
       <DiscordCard
         events={DISCORD_EVENTS.map((e) => ({ value: e.key, label: e.label, hint: e.description }))}
-        hooks={hooks.map((h) => ({ id: h.id, name: h.name, events: h.events, isActive: h.isActive }))}
+        hooks={hooks.map((h) => ({ id: h.id, name: h.name, events: h.events, isActive: h.isActive, teamRoleIds: h.teamRoleIds }))}
+        teams={teams.map((t) => ({ value: t.id, label: t.name }))}
       />
     </div>
   );

@@ -36,7 +36,7 @@ async function guarded(fn: () => Promise<Result>): Promise<Result> {
 }
 
 /** Admins and managers, plus the assignee/reporter where given, hear what the client did. */
-async function tellTeam(orgId: string, title: string, body: string | null, url: string, extra: (string | null)[] = []) {
+async function tellTeam(orgId: string, title: string, body: string | null, url: string, extra: (string | null)[] = [], teamRoleId: string | null = null) {
   const managers = await db
     .select({ userId: memberships.userId })
     .from(memberships)
@@ -49,7 +49,7 @@ async function tellTeam(orgId: string, title: string, body: string | null, url: 
         .where(and(eq(memberships.orgId, orgId), eq(memberships.status, "active"), inArray(memberships.userId, ids), inArray(memberships.role, ["admin", "manager", "worker", "contractor"])))
     : [];
   await notify(db, { orgId, userIds: [...managers, ...staff].map((m) => m.userId), eventKey: "client.activity", title, body, url });
-  announce(orgId, "client.activity", { title, body, url });
+  announce(orgId, "client.activity", { title, body, url }, { teamRoleId });
 }
 
 // ---------------------------------------------------------------------------
@@ -82,7 +82,7 @@ export async function replyToTicket(ticketId: string, body: string): Promise<Res
     await audit({ orgId: ctx.orgId, actorUserId: ctx.user.id, actorRole: "client", action: "ticket.comment", entityType: "ticket", entityId: t.id, entityKey: t.key, metadata: { visibility: "client", fromPortal: true } });
 
     const [assignee] = t.assigneeMembershipId ? await db.select({ userId: memberships.userId }).from(memberships).where(eq(memberships.id, t.assigneeMembershipId)) : [];
-    await tellTeam(ctx.orgId, `${ctx.user.name || ctx.user.email} replied on ${t.key}`, text.slice(0, 300), `/tickets/${t.key}`, [assignee?.userId ?? null, t.reporterUserId]);
+    await tellTeam(ctx.orgId, `${ctx.user.name || ctx.user.email} replied on ${t.key}`, text.slice(0, 300), `/tickets/${t.key}`, [assignee?.userId ?? null, t.reporterUserId], t.teamRoleId);
     revalidatePath(`/portal/tickets/${t.key}`);
     return { ok: "Reply sent." };
   });

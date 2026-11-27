@@ -1,0 +1,1 @@
+ALTER TABLE "discord_webhooks" ADD COLUMN "team_role_ids" uuid[] DEFAULT '{}' NOT NULL;

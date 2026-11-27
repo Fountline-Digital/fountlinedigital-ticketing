@@ -139,6 +139,8 @@ export const discordWebhooks = pgTable("discord_webhooks", {
   ...lookup(),
   urlEncrypted: text("url_encrypted").notNull(),
   events: text("events").array().notNull().default([]),
+  // Departments (team roles) this channel is for. Empty = every department.
+  teamRoleIds: uuid("team_role_ids").array().notNull().default([]),
 });
 
 export const notificationPreferences = pgTable(

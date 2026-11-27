@@ -163,6 +163,6 @@ export async function createLead(orgId: string, s: ContactSubmission) {
   const recipients = managers.filter((m) => m.role === "admin" || m.role === "manager" || m.id === assignee).map((m) => m.userId);
   const msg = { title: `New lead ${t.key}: ${s.name}${s.company ? ` (${s.company})` : ""}`, body: title, url: `/tickets/${t.key}` };
   await notify(db, { orgId, userIds: recipients, eventKey: "lead.new", ticketId: t.id, ...msg });
-  announce(orgId, "lead.new", msg);
+  announce(orgId, "lead.new", msg, { teamRoleId: sales?.id ?? null });
   return t;
 }

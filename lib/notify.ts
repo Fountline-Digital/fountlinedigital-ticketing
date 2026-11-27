@@ -129,14 +129,24 @@ export async function deliverEmails(ids: string[]) {
   }
 }
 
-/** Posts to every active Discord webhook subscribed to this event. Never throws. */
-export function announce(orgId: string, eventKey: EventKey, msg: { title: string; body?: string | null; url?: string | null }) {
+/**
+ * Posts to every active Discord webhook subscribed to this event. Channels limited to
+ * certain departments only get events for tickets in those departments (team roles);
+ * channels with no departments set get everything. Never throws.
+ */
+export function announce(
+  orgId: string,
+  eventKey: EventKey,
+  msg: { title: string; body?: string | null; url?: string | null },
+  opts: { teamRoleId?: string | null } = {},
+) {
   later(async () => {
     const hooks = await db
       .select()
       .from(discordWebhooks)
       .where(and(eq(discordWebhooks.orgId, orgId), eq(discordWebhooks.isActive, true)));
-    for (const h of hooks.filter((h) => h.events.includes(eventKey))) {
+    const forThis = (h: (typeof hooks)[number]) => h.teamRoleIds.length === 0 || (opts.teamRoleId ? h.teamRoleIds.includes(opts.teamRoleId) : false);
+    for (const h of hooks.filter((h) => h.events.includes(eventKey) && forThis(h))) {
       await postToDiscord(decryptSecret(h.urlEncrypted), msg).catch((err) => console.error("[discord]", h.name, err));
     }
   });

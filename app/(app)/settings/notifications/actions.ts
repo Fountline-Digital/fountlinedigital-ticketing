@@ -1,8 +1,8 @@
 "use server";
 import { revalidatePath } from "next/cache";
-import { and, eq, gte } from "drizzle-orm";
+import { and, eq, gte, inArray } from "drizzle-orm";
 import { db } from "@/db";
-import { discordWebhooks, notificationTemplates, notifications, organizations } from "@/db/schema";
+import { discordWebhooks, notificationTemplates, notifications, organizations, teamRoles } from "@/db/schema";
 import { audit } from "@/lib/audit";
 import { encryptSecret, decryptSecret } from "@/lib/mfa";
 import { DISCORD_EVENTS, NOTIFICATION_EVENTS } from "@/lib/notification-events";
@@ -16,6 +16,13 @@ const log = (ctx: Awaited<ReturnType<typeof requirePermission>>, action: string,
   audit({ orgId: ctx.orgId, actorUserId: ctx.user.id, actorRole: ctx.role, action, entityType: "discord_webhook", entityId, metadata });
 
 const cleanEvents = (events: string[]) => events.filter((e) => DISCORD_EVENTS.some((d) => d.key === e));
+
+/** Only this org's team roles. */
+async function cleanTeams(orgId: string, ids: string[] = []) {
+  if (ids.length === 0) return [];
+  const rows = await db.select({ id: teamRoles.id }).from(teamRoles).where(and(eq(teamRoles.orgId, orgId), inArray(teamRoles.id, ids)));
+  return rows.map((r) => r.id);
+}
 
 export async function saveEmailSettings(input: { senderName: string; replyTo: string }): Promise<Result> {
   const ctx = await requirePermission("settings.manage");
@@ -58,15 +65,16 @@ export async function retryFailedEmails(): Promise<Result> {
   return { ok: `Retried ${ids.length} email${ids.length === 1 ? "" : "s"}.` };
 }
 
-export async function addWebhook(input: { name: string; url: string; events: string[] }): Promise<Result> {
+export async function addWebhook(input: { name: string; url: string; events: string[]; teamRoleIds?: string[] }): Promise<Result> {
   const ctx = await requirePermission("settings.manage");
   const name = input.name.trim();
   if (!name) return { error: "Give it a name, like the channel it posts to." };
   if (!isDiscordWebhookUrl(input.url)) return { error: "That isn't a Discord webhook link. It starts with https://discord.com/api/webhooks/" };
   const events = cleanEvents(input.events);
   if (events.length === 0) return { error: "Pick at least one event." };
-  const [row] = await db.insert(discordWebhooks).values({ orgId: ctx.orgId, name, urlEncrypted: encryptSecret(input.url.trim()), events }).returning();
-  await log(ctx, "discord.add", row.id, { name, events });
+  const teamRoleIds = await cleanTeams(ctx.orgId, input.teamRoleIds);
+  const [row] = await db.insert(discordWebhooks).values({ orgId: ctx.orgId, name, urlEncrypted: encryptSecret(input.url.trim()), events, teamRoleIds }).returning();
+  await log(ctx, "discord.add", row.id, { name, events, departments: teamRoleIds.length || "all" });
   revalidatePath(PATH);
   return { ok: `${name} added. Use Test to check it.` };
 }
@@ -76,7 +84,7 @@ async function webhookFor(orgId: string, id: string) {
   return h ?? null;
 }
 
-export async function updateWebhook(id: string, input: { name?: string; events?: string[]; isActive?: boolean; url?: string }): Promise<Result> {
+export async function updateWebhook(id: string, input: { name?: string; events?: string[]; isActive?: boolean; url?: string; teamRoleIds?: string[] }): Promise<Result> {
   const ctx = await requirePermission("settings.manage");
   const h = await webhookFor(ctx.orgId, id);
   if (!h) return { error: "Webhook not found." };
@@ -91,12 +99,13 @@ export async function updateWebhook(id: string, input: { name?: string; events?:
     set.events = events;
   }
   if (input.isActive !== undefined) set.isActive = input.isActive;
+  if (input.teamRoleIds !== undefined) set.teamRoleIds = await cleanTeams(ctx.orgId, input.teamRoleIds);
   if (input.url) {
     if (!isDiscordWebhookUrl(input.url)) return { error: "That isn't a Discord webhook link." };
     set.urlEncrypted = encryptSecret(input.url.trim());
   }
   await db.update(discordWebhooks).set(set).where(eq(discordWebhooks.id, h.id));
-  await log(ctx, "discord.update", h.id, { name: set.name, events: set.events, isActive: set.isActive, urlChanged: Boolean(input.url) });
+  await log(ctx, "discord.update", h.id, { name: set.name, events: set.events, isActive: set.isActive, departments: set.teamRoleIds?.length, urlChanged: Boolean(input.url) });
   revalidatePath(PATH);
   return { ok: input.isActive === false ? `${h.name} paused.` : input.isActive ? `${h.name} turned on.` : "Saved." };
 }
