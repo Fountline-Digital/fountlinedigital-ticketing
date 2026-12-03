@@ -163,6 +163,17 @@ export async function createLead(orgId: string, s: ContactSubmission) {
   const recipients = managers.filter((m) => m.role === "admin" || m.role === "manager" || m.id === assignee).map((m) => m.userId);
   const msg = { title: `New lead ${t.key}: ${s.name}${s.company ? ` (${s.company})` : ""}`, body: title, url: `/tickets/${t.key}` };
   await notify(db, { orgId, userIds: recipients, eventKey: "lead.new", ticketId: t.id, ...msg });
-  announce(orgId, "lead.new", msg, { teamRoleId: sales?.id ?? null });
+  // Discord gets the full details so the Intake bot can work the lead (Message stays last: it can span lines).
+  const details = [
+    `Name: ${s.name}`,
+    `Email: ${s.email}`,
+    s.phone ? `Phone: ${s.phone}` : null,
+    s.company ? `Business: ${s.company}` : null,
+    answers || null,
+    s.message?.trim() ? `Message: ${s.message.trim()}` : null,
+  ]
+    .filter(Boolean)
+    .join("\n");
+  announce(orgId, "lead.new", { ...msg, body: details }, { teamRoleId: sales?.id ?? null });
   return t;
 }
