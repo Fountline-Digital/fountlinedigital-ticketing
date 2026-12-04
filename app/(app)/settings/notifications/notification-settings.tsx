@@ -23,6 +23,7 @@ import {
   addWebhook,
   deleteWebhook,
   retryFailedEmails,
+  saveEmailRules,
   saveEmailSettings,
   sendTestEmail,
   testWebhook,
@@ -102,6 +103,87 @@ export function EmailCard({ senderName, replyTo, stats }: { senderName: string; 
   );
 }
 
+type EmailEvent = { key: string; label: string; description: string; audience: "Team" | "Clients" };
+
+export function EmailRulesCard({ events, enabled, offEvents }: { events: EmailEvent[]; enabled: boolean; offEvents: string[] }) {
+  const { pending, run } = useRun();
+  const [on, setOn] = useState(enabled);
+  const [off, setOff] = useState<string[]>(offEvents);
+  const dirty = on !== enabled || JSON.stringify([...off].sort()) !== JSON.stringify([...offEvents].sort());
+  const groups = (["Team", "Clients"] as const).map((a) => ({ audience: a, items: events.filter((e) => e.audience === a) }));
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>What gets emailed</CardTitle>
+        <CardDescription>
+          Switches for everyone. An event turned off here never sends email, even if someone has it ticked in their own settings. The bell isn't affected.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-5">
+        <label className="flex items-start gap-3 rounded-lg border p-3">
+          <Checkbox className="mt-0.5" checked={on} onCheckedChange={(c) => setOn(Boolean(c))} />
+          <span>
+            <span className="text-sm font-medium">Send notification emails</span>
+            <span className="block text-xs text-muted-foreground">
+              Untick to stop all notification emails (team and clients). Sign-in links and invites still go out.
+            </span>
+          </span>
+        </label>
+
+        <div className={on ? "space-y-5" : "pointer-events-none space-y-5 opacity-50"}>
+          {groups.map((g) => (
+            <div key={g.audience} className="space-y-2">
+              <div className="flex items-center justify-between">
+                <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{g.audience}</p>
+                <div className="flex gap-1">
+                  <Button size="xs" variant="ghost" type="button" onClick={() => setOff((s) => s.filter((k) => !g.items.some((e) => e.key === k)))}>
+                    All on
+                  </Button>
+                  <Button size="xs" variant="ghost" type="button" onClick={() => setOff((s) => [...new Set([...s, ...g.items.map((e) => e.key)])])}>
+                    All off
+                  </Button>
+                </div>
+              </div>
+              <div className="grid gap-2 sm:grid-cols-2">
+                {g.items.map((e) => (
+                  <label key={e.key} className="flex items-start gap-2 text-sm">
+                    <Checkbox
+                      className="mt-0.5"
+                      checked={!off.includes(e.key)}
+                      onCheckedChange={(c) => setOff((s) => (c ? s.filter((k) => k !== e.key) : [...s, e.key]))}
+                    />
+                    <span>
+                      <span className="font-medium">{e.label}</span>
+                      <span className="block text-xs text-muted-foreground">{e.description}</span>
+                    </span>
+                  </label>
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
+
+        <div className="flex justify-end gap-2 border-t pt-4">
+          <Button
+            variant="ghost"
+            disabled={!dirty || pending}
+            onClick={() => {
+              setOn(enabled);
+              setOff(offEvents);
+            }}
+          >
+            Reset
+          </Button>
+          <Button disabled={!dirty || pending} onClick={() => run(() => saveEmailRules({ enabled: on, offEvents: off }))}>
+            Save
+          </Button>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
 function EventPicker({ events, chosen, onChange }: { events: EventOpt[]; chosen: string[]; onChange: (v: string[]) => void }) {
   return (
     <div className="grid gap-2">
@@ -131,7 +213,7 @@ function HookDialog({ open, onOpenChange, hook, events, teams }: { open: boolean
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>{hook ? `Edit ${hook.name}` : "Add a Discord channel"}</DialogTitle>
           <DialogDescription>

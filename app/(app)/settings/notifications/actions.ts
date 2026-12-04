@@ -36,6 +36,27 @@ export async function saveEmailSettings(input: { senderName: string; replyTo: st
   return { ok: "Email settings saved." };
 }
 
+export async function saveEmailRules(input: { enabled: boolean; offEvents: string[] }): Promise<Result> {
+  const ctx = await requirePermission("settings.manage");
+  const [org] = await db.select().from(organizations).where(eq(organizations.id, ctx.orgId));
+  const offEvents = [...new Set(input.offEvents)].filter((k) => NOTIFICATION_EVENTS.some((e) => e.key === k && e.personal));
+  const after = { ...org.settings.notifications, emailEnabled: Boolean(input.enabled), emailOffEvents: offEvents };
+  await db.update(organizations).set({ settings: { ...org.settings, notifications: after } }).where(eq(organizations.id, ctx.orgId));
+  await audit({
+    orgId: ctx.orgId,
+    actorUserId: ctx.user.id,
+    actorRole: ctx.role,
+    action: "settings.notifications.email_rules",
+    entityType: "organization",
+    entityId: ctx.orgId,
+    changes: { before: { emailEnabled: org.settings.notifications?.emailEnabled ?? true, emailOffEvents: org.settings.notifications?.emailOffEvents ?? [] }, after: { emailEnabled: after.emailEnabled, emailOffEvents: offEvents } },
+  });
+  revalidatePath(PATH);
+  revalidatePath("/account/notifications");
+  revalidatePath("/portal/notifications/settings");
+  return { ok: input.enabled ? "Email rules saved." : "Notification emails are off for everyone." };
+}
+
 /** Sends a test notification to yourself (bell + email, whatever your settings are). */
 export async function sendTestEmail(): Promise<Result> {
   const ctx = await requirePermission("settings.manage");

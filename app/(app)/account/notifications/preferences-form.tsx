@@ -8,15 +8,44 @@ import { savePreferences, type Prefs } from "./actions";
 
 type Event = { key: string; label: string; description: string };
 
-export function PreferencesForm({ events, initial, readOnly = false }: { events: Event[]; initial: Prefs; readOnly?: boolean }) {
+export function PreferencesForm({
+  events,
+  initial,
+  readOnly = false,
+  emailOff = false,
+  emailLocked = [],
+}: {
+  events: Event[];
+  initial: Prefs;
+  readOnly?: boolean;
+  emailOff?: boolean; // the admin turned off all notification emails
+  emailLocked?: string[]; // events the admin turned off for email
+}) {
   const [prefs, setPrefs] = useState<Prefs>(initial);
   const [pending, start] = useTransition();
   const dirty = JSON.stringify(prefs) !== JSON.stringify(initial);
+  const locked = (key: string) => emailOff || emailLocked.includes(key);
+  const allEmail = (value: boolean) => setPrefs((p) => Object.fromEntries(Object.entries(p).map(([k, v]) => [k, { ...v, email: locked(k) ? v.email : value }])));
   const set = (key: string, field: "inApp" | "email", value: boolean) => setPrefs((p) => ({ ...p, [key]: { ...p[key], [field]: value } }));
 
   return (
     <Card>
       <CardContent className="space-y-4">
+        {emailOff ? (
+          <p className="rounded-lg border px-3 py-2 text-sm text-muted-foreground">Notification emails are turned off for everyone right now, so only the bell is used.</p>
+        ) : (
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-sm text-muted-foreground">Quick switch for every email below:</p>
+            <div className="flex gap-2">
+              <Button size="sm" variant="outline" disabled={readOnly} onClick={() => allEmail(true)}>
+                All email on
+              </Button>
+              <Button size="sm" variant="outline" disabled={readOnly} onClick={() => allEmail(false)}>
+                All email off
+              </Button>
+            </div>
+          </div>
+        )}
         <div className="grid grid-cols-[1fr_4rem_4rem] items-center gap-2 border-b pb-2 text-xs font-medium text-muted-foreground">
           <span>Event</span>
           <span className="text-center">In app</span>
@@ -27,12 +56,19 @@ export function PreferencesForm({ events, initial, readOnly = false }: { events:
             <div className="min-w-0">
               <p className="text-sm font-medium">{e.label}</p>
               <p className="text-xs text-muted-foreground">{e.description}</p>
+              {!emailOff && emailLocked.includes(e.key) && <p className="text-xs text-muted-foreground">Email turned off by an admin.</p>}
             </div>
             <div className="flex justify-center">
               <Checkbox disabled={readOnly} aria-label={`${e.label} in app`} checked={prefs[e.key]?.inApp} onCheckedChange={(c) => set(e.key, "inApp", Boolean(c))} />
             </div>
             <div className="flex justify-center">
-              <Checkbox disabled={readOnly} aria-label={`${e.label} by email`} checked={prefs[e.key]?.email} onCheckedChange={(c) => set(e.key, "email", Boolean(c))} />
+              <Checkbox
+                disabled={readOnly || locked(e.key)}
+                title={locked(e.key) ? "Email is turned off for this by an admin" : undefined}
+                aria-label={`${e.label} by email`}
+                checked={locked(e.key) ? false : prefs[e.key]?.email}
+                onCheckedChange={(c) => set(e.key, "email", Boolean(c))}
+              />
             </div>
           </div>
         ))}

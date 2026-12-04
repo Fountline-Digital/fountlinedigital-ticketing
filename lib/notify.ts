@@ -25,6 +25,12 @@ function later(fn: () => Promise<unknown>) {
   }
 }
 
+/** Admin switches in Settings → Notifications: all email off, or off for specific events. */
+export function orgAllowsEmail(settings: { notifications?: { emailEnabled?: boolean; emailOffEvents?: string[] } } | null | undefined, eventKey: string) {
+  const n = settings?.notifications;
+  return n?.emailEnabled !== false && !(n?.emailOffEvents ?? []).includes(eventKey);
+}
+
 const appUrl = () => (process.env.BETTER_AUTH_URL ?? "http://localhost:3000").replace(/\/$/, "");
 
 /**
@@ -48,6 +54,8 @@ export async function notify(
   const ids = [...new Set(n.userIds.filter((id): id is string => Boolean(id) && id !== n.exceptUserId))];
   if (ids.length === 0) return;
   const event = eventByKey(n.eventKey);
+  const [org] = await q.select({ settings: organizations.settings }).from(organizations).where(eq(organizations.id, n.orgId));
+  const orgEmail = orgAllowsEmail(org?.settings, n.eventKey);
 
   // Only active members of this org, with their saved preferences for this event
   const people = await q
@@ -60,7 +68,7 @@ export async function notify(
     .where(and(eq(memberships.orgId, n.orgId), eq(memberships.status, "active"), inArray(memberships.userId, ids)));
 
   const rows = people
-    .map((p) => ({ userId: p.userId, inApp: p.inApp ?? true, email: p.email ?? event?.email ?? false }))
+    .map((p) => ({ userId: p.userId, inApp: p.inApp ?? true, email: orgEmail && (p.email ?? event?.email ?? false) }))
     .filter((p) => p.inApp || p.email)
     .map((p) => ({
       orgId: n.orgId,

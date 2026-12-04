@@ -4,7 +4,7 @@ import { discordWebhooks, notificationTemplates, notifications, organizations, t
 import { PageHeader } from "@/components/page-header";
 import { CLIENT_EVENTS, DISCORD_EVENTS, PERSONAL_EVENTS } from "@/lib/notification-events";
 import { requirePermission } from "@/lib/session";
-import { DiscordCard, EmailCard } from "./notification-settings";
+import { DiscordCard, EmailCard, EmailRulesCard } from "./notification-settings";
 import { EmailTemplates } from "./email-templates";
 
 export default async function NotificationSettingsPage() {
@@ -32,6 +32,14 @@ export default async function NotificationSettingsPage() {
         senderName={org.settings.notifications?.senderName ?? ""}
         replyTo={org.settings.notifications?.replyTo ?? ""}
         stats={{ sent: stat("sent"), pending: stat("pending"), failed: stat("failed") }}
+      />
+      <EmailRulesCard
+        enabled={org.settings.notifications?.emailEnabled !== false}
+        offEvents={org.settings.notifications?.emailOffEvents ?? []}
+        events={[
+          ...PERSONAL_EVENTS.map((e) => ({ key: e.key, label: e.label, description: e.description, audience: "Team" as const })),
+          ...CLIENT_EVENTS.map((e) => ({ key: e.key, label: e.label, description: e.description, audience: "Clients" as const })),
+        ]}
       />
       <EmailTemplates
         events={[...PERSONAL_EVENTS.map((e) => ({ ...e, audience: "Team" as const })), ...CLIENT_EVENTS.map((e) => ({ ...e, audience: "Clients" as const }))].map((e) => {

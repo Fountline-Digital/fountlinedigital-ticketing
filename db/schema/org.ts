@@ -34,6 +34,8 @@ export type OrgSettings = {
     senderName?: string;
     replyTo?: string;
     digestTime?: string; // "08:00" in org time zone
+    emailEnabled?: boolean; // false = no notification emails at all (bell still works)
+    emailOffEvents?: string[]; // events that never send email, whatever people pick
   };
 };
 
